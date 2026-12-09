@@ -19,7 +19,7 @@ test("immersive mode is entered from the shell and left with the exit control or
   assert.equal(gameTest.isImmersive(), true);
   assert.equal(immersiveAfterGameChange(true), true);
   const open = gameTest.shellHtml();
-  assert.match(open, /class="app-shell is-immersive"/);
+  assert.match(open, /class="app-shell is-immersive\b/);
   assert.match(open, /data-immersive-exit/);
   assert.match(open, /退出 · Esc/);
   assert.match(open, /data-action="undo"/);
@@ -29,7 +29,7 @@ test("immersive mode is entered from the shell and left with the exit control or
     gameTest.selectGame(id);
     assert.equal(gameTest.isImmersive(), true);
     assert.match(gameTest.shellHtml(), new RegExp(`data-game="${id}" aria-pressed="true"`));
-    assert.match(gameTest.shellHtml(), /class="app-shell is-immersive"/);
+    assert.match(gameTest.shellHtml(), /class="app-shell is-immersive\b/);
   }
 
   assert.equal(gameTest.pressEscape(), true);
