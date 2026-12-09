@@ -1,5 +1,6 @@
 import "./styles.css";
-import { applyImmersiveFullscreen, immersiveAfterGameChange, immersiveEscape, shellClassName, type FullscreenControls } from "./immersive.ts";
+import { applyImmersiveFullscreen, immersiveAfterGameChange, immersiveEscape, type FullscreenControls } from "./immersive.ts";
+import { emptyMotion, landingKeys, motionClassName, type MotionFrame, type MotionResult, type MotionShell } from "./motion.ts";
 import { mountMusicPlayer, musicPanelExpanded, placeMusicPlayer, toggleMusicPanel } from "./music-player.ts";
 import {
   createReversiBoard,
@@ -100,6 +101,21 @@ const photoCatAssets: Record<Exclude<CatStyle, "drawn">, Record<Player, string>>
 };
 
 const other = (player: Player): Player => (player === "black" ? "white" : "black");
+
+type LandMark = { className: string; style: string };
+const stillMark: LandMark = { className: "", style: "" };
+let pendingMotion: MotionFrame = emptyMotion();
+let activeMotion: MotionFrame = emptyMotion();
+
+function landMark(row: number, col: number): LandMark {
+  const index = activeMotion.lands.indexOf(`${row},${col}`);
+  if (index < 0) return stillMark;
+  return { className: "is-landing", style: index > 0 ? `animation-delay:${index * 70}ms` : "" };
+}
+
+function styleAttr(style: string) {
+  return style ? ` style="${style}"` : "";
+}
 const cellKey = (row: number, col: number) => `${row},${col}`;
 const parseCell = (value: string): Point => {
   const [row, col] = value.split(",").map(Number);
@@ -180,7 +196,7 @@ function modePicker(title: string, actionPrefix: string, mode: PlayMode) {
   `;
 }
 
-function catToken(side: Player, x: number, y: number, radius: number, label = "", selected = false) {
+function catToken(side: Player, x: number, y: number, radius: number, label = "", selected = false, motion: LandMark = stillMark) {
   const isWhite = side === "white";
   const fur = isWhite ? "#fffaf0" : "#12110f";
   const bodyFur = isWhite ? "#fff5e4" : "#171613";
@@ -209,7 +225,8 @@ function catToken(side: Player, x: number, y: number, radius: number, label = ""
     `;
 
   return `
-    <g class="cat-token cat-${side} ${selected ? "is-selected" : ""}" transform="translate(${x} ${y})">
+    <g class="piece-slot" transform="translate(${x} ${y})">
+    <g class="cat-token cat-${side} ${selected ? "is-selected" : ""} ${motion.className}"${styleAttr(motion.style)}>
       <ellipse class="cat-shadow" cx="0" cy="${radius * 0.54}" rx="${radius * 1.2}" ry="${radius * 0.58}" />
       ${tail}
       <ellipse class="cat-body" cx="${-radius * 0.16}" cy="${radius * 0.42}" rx="${radius * 0.82}" ry="${radius * 0.48}" fill="${bodyFur}" stroke="${softStroke}" transform="rotate(${isWhite ? -7 : -12})" />
@@ -235,43 +252,46 @@ function catToken(side: Player, x: number, y: number, radius: number, label = ""
       <path class="cat-whisker" d="M ${-radius * 0.18} ${radius * 0.15} L ${-radius * 0.9} ${radius * 0.02} M ${-radius * 0.16} ${radius * 0.3} L ${-radius * 0.86} ${radius * 0.48} M ${radius * 0.18} ${radius * 0.15} L ${radius * 0.9} ${radius * 0.02} M ${radius * 0.16} ${radius * 0.3} L ${radius * 0.86} ${radius * 0.48}" />
       ${label ? `<text class="piece-label" y="${radius * 1.72}">${escapeHtml(label)}</text>` : ""}
     </g>
-  `;
-}
-
-function photoCatToken(side: Player, x: number, y: number, radius: number, label = "", selected = false, style: Exclude<CatStyle, "drawn"> = "photo") {
-  const size = radius * 3.05;
-  const photoX = x - size / 2;
-  const photoY = y - size / 2 - radius * 0.05;
-  const stroke = side === "black" ? "#ffd84d" : "#fff1c1";
-  const fill = side === "black" ? "#141414" : "#fff8ea";
-  return `
-    <g class="cat-token cat-photo-token cat-${side} ${selected ? "is-selected" : ""}" transform="translate(0 0)">
-      <ellipse class="cat-shadow" cx="${x}" cy="${y + radius * 0.42}" rx="${radius * 1.18}" ry="${radius * 0.48}" />
-      <circle class="cat-photo-bg" cx="${x}" cy="${y}" r="${radius * 1.06}" fill="${fill}" stroke="${stroke}" />
-      <image class="cat-photo-image" href="${photoCatAssets[style][side]}" x="${photoX}" y="${photoY}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" />
-      ${selected ? `<circle class="cat-photo-selected" cx="${x}" cy="${y}" r="${radius * 1.2}" />` : ""}
-      ${label ? `<text class="piece-label" y="${y + radius * 1.72}" x="${x}">${escapeHtml(label)}</text>` : ""}
     </g>
   `;
 }
 
-function catPiece(side: Player, x: number, y: number, radius: number, label = "", selected = false) {
-  return appState.catStyle === "drawn" ? catToken(side, x, y, radius, label, selected) : photoCatToken(side, x, y, radius, label, selected, appState.catStyle);
+function photoCatToken(side: Player, x: number, y: number, radius: number, label = "", selected = false, style: Exclude<CatStyle, "drawn"> = "photo", motion: LandMark = stillMark) {
+  const size = radius * 3.05;
+  const stroke = side === "black" ? "#ffd84d" : "#fff1c1";
+  const fill = side === "black" ? "#141414" : "#fff8ea";
+  return `
+    <g class="piece-slot" transform="translate(${x} ${y})">
+      <g class="cat-token cat-photo-token cat-${side} ${selected ? "is-selected" : ""} ${motion.className}"${styleAttr(motion.style)}>
+        <ellipse class="cat-shadow" cx="0" cy="${radius * 0.42}" rx="${radius * 1.18}" ry="${radius * 0.48}" />
+        <circle class="cat-photo-bg" cx="0" cy="0" r="${radius * 1.06}" fill="${fill}" stroke="${stroke}" />
+        <image class="cat-photo-image" href="${photoCatAssets[style][side]}" x="${-size / 2}" y="${-size / 2 - radius * 0.05}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" />
+        ${selected ? `<circle class="cat-photo-selected" cx="0" cy="0" r="${radius * 1.2}" />` : ""}
+        ${label ? `<text class="piece-label" y="${radius * 1.72}" x="0">${escapeHtml(label)}</text>` : ""}
+      </g>
+    </g>
+  `;
+}
+
+function catPiece(side: Player, x: number, y: number, radius: number, label = "", selected = false, motion: LandMark = stillMark) {
+  return appState.catStyle === "drawn" ? catToken(side, x, y, radius, label, selected, motion) : photoCatToken(side, x, y, radius, label, selected, appState.catStyle, motion);
 }
 
 /** A board-game "coin": cat ears, a fur disc and one strong glyph. Used by chess and jungle. */
-function catCoin(side: Player, x: number, y: number, radius: number, label: string, selected = false) {
+function catCoin(side: Player, x: number, y: number, radius: number, label: string, selected = false, motion: LandMark = stillMark) {
   const isWhite = side === "white";
   const fur = isWhite ? "#fff8ea" : "#161513";
   const stroke = isWhite ? "#b98950" : "#f4c63e";
   const ink = isWhite ? "#2b2118" : "#ffe9a8";
   return `
-    <g class="cat-coin cat-${side} ${selected ? "is-selected" : ""}" transform="translate(${x} ${y})">
-      <ellipse class="cat-shadow" cx="0" cy="${radius * 0.72}" rx="${radius * 0.98}" ry="${radius * 0.34}" />
-      <path class="coin-ear" d="M ${-radius * 0.8} ${-radius * 0.52} L ${-radius * 0.94} ${-radius * 1.34} L ${-radius * 0.26} ${-radius * 0.86} Z" fill="${fur}" stroke="${stroke}" />
-      <path class="coin-ear" d="M ${radius * 0.8} ${-radius * 0.52} L ${radius * 0.94} ${-radius * 1.34} L ${radius * 0.26} ${-radius * 0.86} Z" fill="${fur}" stroke="${stroke}" />
-      <circle class="coin-face" r="${radius}" fill="${fur}" stroke="${stroke}" />
-      <text class="coin-label" y="${radius * 0.36}" font-size="${radius * 1.02}" fill="${ink}">${escapeHtml(label)}</text>
+    <g class="piece-slot" transform="translate(${x} ${y})">
+      <g class="cat-coin cat-${side} ${selected ? "is-selected" : ""} ${motion.className}"${styleAttr(motion.style)}>
+        <ellipse class="cat-shadow" cx="0" cy="${radius * 0.72}" rx="${radius * 0.98}" ry="${radius * 0.34}" />
+        <path class="coin-ear" d="M ${-radius * 0.8} ${-radius * 0.52} L ${-radius * 0.94} ${-radius * 1.34} L ${-radius * 0.26} ${-radius * 0.86} Z" fill="${fur}" stroke="${stroke}" />
+        <path class="coin-ear" d="M ${radius * 0.8} ${-radius * 0.52} L ${radius * 0.94} ${-radius * 1.34} L ${radius * 0.26} ${-radius * 0.86} Z" fill="${fur}" stroke="${stroke}" />
+        <circle class="coin-face" r="${radius}" fill="${fur}" stroke="${stroke}" />
+        <text class="coin-label" y="${radius * 0.36}" font-size="${radius * 1.02}" fill="${ink}">${escapeHtml(label)}</text>
+      </g>
     </g>
   `;
 }
@@ -587,11 +607,13 @@ function renderGomoku(state: GomokuState) {
       const y = pad + row * step;
       cells.push(`<circle class="svg-hotspot" data-cell="${row},${col}" cx="${x}" cy="${y}" r="${step * 0.48}" />`);
       const piece = state.board[boardIndex(row, col, gomokuSize)];
+      const mark = landMark(row, col);
       const isLast = state.lastMove?.row === row && state.lastMove.col === col;
       const isWin = state.winningLine.some((point) => point.row === row && point.col === col);
       if (isLast) pieces.push(`<circle class="last-move-ring" cx="${x}" cy="${y}" r="18" />`);
+      if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="18" />`);
       if (isWin) pieces.push(`<circle class="winning-ring" cx="${x}" cy="${y}" r="20" />`);
-      if (piece) pieces.push(catPiece(piece, x, y, 12.5));
+      if (piece) pieces.push(catPiece(piece, x, y, 12.5, "", false, mark));
     }
   }
   const cursor = renderCursor(pad + state.cursor.col * step, pad + state.cursor.row * step, 17);
@@ -883,7 +905,9 @@ function renderGo(state: GoState) {
       const y = pad + row * step;
       cells.push(`<circle class="svg-hotspot" data-cell="${row},${col}" cx="${x}" cy="${y}" r="${step * 0.46}" />`);
       const piece = state.board[boardIndex(row, col, goSize)];
-      if (piece) pieces.push(catPiece(piece, x, y, 17));
+      const mark = landMark(row, col);
+      if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="22" />`);
+      if (piece) pieces.push(catPiece(piece, x, y, 17, "", false, mark));
     }
   }
   const score = goScore(state);
@@ -1283,7 +1307,9 @@ function renderXiangqi(state: XiangqiState) {
     .map((piece) => {
       const x = pad + piece.col * step;
       const y = pad + piece.row * step;
-      return catPiece(piece.side, x, y, 20, xiangqiLabels[piece.side][piece.kind], state.selected === piece.id);
+      const mark = landMark(piece.row, piece.col);
+      const ripple = mark.className ? `<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="26" />` : "";
+      return ripple + catPiece(piece.side, x, y, 20, xiangqiLabels[piece.side][piece.kind], state.selected === piece.id, mark);
     })
     .join("");
   return svgBoard("xiangqi-svg", "象棋", width, height, `
@@ -1571,7 +1597,9 @@ function renderJump(state: JumpState) {
       const zone = row <= 2 ? " top-zone" : row >= 6 ? " bottom-zone" : "";
       cells.push(`<circle class="jump-cell${zone}" data-cell="${row},${col}" cx="${x}" cy="${y}" r="18" />`);
       const owner = state.pieces[cellKey(row, col)];
-      if (owner) pieces.push(catPiece(owner, x, y, 16, "", state.selected === cellKey(row, col)));
+      const mark = landMark(row, col);
+      if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="22" />`);
+      if (owner) pieces.push(catPiece(owner, x, y, 16, "", state.selected === cellKey(row, col), mark));
     }
   }
   const cursorPoint = jumpPoint(state.cursor.row, state.cursor.col);
@@ -2103,6 +2131,7 @@ function renderReversi(state: ReversiState) {
         cells.push(`<circle class="reversi-legal" cx="${x + step / 2}" cy="${y + step / 2}" r="7" />`);
       }
       const piece = state.board[index];
+      const mark = landMark(row, col);
       if (piece) {
         if (state.lastMove?.row === row && state.lastMove.col === col) {
           pieces.push(`<circle class="last-move-ring" cx="${x + step / 2}" cy="${y + step / 2}" r="25" />`);
@@ -2110,7 +2139,8 @@ function renderReversi(state: ReversiState) {
         if (marks.includes(index)) {
           pieces.push(`<circle class="flip-ring" cx="${x + step / 2}" cy="${y + step / 2}" r="27" />`);
         }
-        pieces.push(catPiece(piece, x + step / 2, y + step / 2, 21));
+        if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x + step / 2}" cy="${y + step / 2}" r="26" />`);
+        pieces.push(catPiece(piece, x + step / 2, y + step / 2, 21, "", false, mark));
       }
     }
   }
@@ -2293,7 +2323,9 @@ function renderJungle(state: JungleState) {
   for (const piece of state.pieces) {
     const x = pad + piece.col * step;
     const y = pad + piece.row * step;
-    pieces.push(catCoin(piece.side, x, y, 22, JUNGLE_LABEL[piece.animal], state.selected === piece.id));
+    const mark = landMark(piece.row, piece.col);
+    const ripple = mark.className ? `<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="26" />` : "";
+    pieces.push(ripple + catCoin(piece.side, x, y, 22, JUNGLE_LABEL[piece.animal], state.selected === piece.id, mark));
   }
   return svgBoard("jungle-svg", "斗兽棋", width, height, `
     <rect class="board-bg jungle-bg" x="8" y="8" width="${width - 16}" height="${height - 16}" rx="18" />
@@ -2476,7 +2508,9 @@ function renderChess(state: ChessUiState) {
       shades.push(`<rect class="svg-hotspot" data-cell="${row},${col}" x="${x}" y="${y}" width="${step}" height="${step}" />`);
       const piece = board[index];
       if (piece) {
-        pieces.push(catCoin(piece.side, x + step / 2, y + step / 2, 23, CHESS_GLYPH[piece.type], state.selected === index));
+        const mark = landMark(row, col);
+        const ripple = mark.className ? `<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x + step / 2}" cy="${y + step / 2}" r="28" />` : "";
+        pieces.push(ripple + catCoin(piece.side, x + step / 2, y + step / 2, 23, CHESS_GLYPH[piece.type], state.selected === index, mark));
       }
     }
   }
@@ -2639,6 +2673,30 @@ function emitSfx(cues: SfxCue[]) {
   }
 }
 
+function resultOf(cues: SfxCue[]): MotionResult | null {
+  if (cues.includes("win")) return "win";
+  if (cues.includes("lose")) return "lose";
+  if (cues.includes("draw")) return "draw";
+  return null;
+}
+
+function notePlayMotion(id: GameId, before: unknown, after: unknown, quietAttempt: boolean) {
+  const cues = cuesForTransition(id, before, after, "play");
+  emitSfx(cues);
+  const lands = landingKeys(id, before, after);
+  const result = resultOf(cues);
+  pendingMotion = {
+    lands,
+    result,
+    shell: null,
+    reject: quietAttempt && lands.length === 0 && result === null,
+  };
+}
+
+function noteShellMotion(shell: MotionShell) {
+  pendingMotion = { lands: [], result: null, shell, reject: false };
+}
+
 function setSfxEnabled(on: boolean) {
   sfxEnabled = on;
   writeSfxEnabled(safeStore(), on);
@@ -2665,10 +2723,12 @@ function setImmersive(on: boolean) {
   immersiveOn = on;
   document.body?.classList.toggle("is-immersive", on);
   applyImmersiveFullscreen(on, browserFullscreen());
+  noteShellMotion(on ? "enter" : "exit");
   renderApp();
 }
 
 function selectGame(id: GameId) {
+  if (id !== appState.active) noteShellMotion("switch");
   appState.active = id;
   immersiveOn = immersiveAfterGameChange(immersiveOn);
   renderApp();
@@ -2682,14 +2742,24 @@ function leaveImmersiveFromKey(event: { key: string; preventDefault: () => void;
   return true;
 }
 
-function mutateActiveWithUndo(mutator: () => void, kind: "play" | "reset" = "play") {
+function gestureSnapshot(id: GameId) {
+  const state = JSON.parse(JSON.stringify(appState.states[id])) as Record<string, unknown>;
+  delete state.cursor;
+  delete state.message;
+  return JSON.stringify(state);
+}
+
+function mutateActiveWithUndo(mutator: () => void, kind: "play" | "reset" = "play", quietAttempt = false) {
   const id = appState.active;
   const before = JSON.parse(JSON.stringify(appState.states[id])) as unknown;
   const undoBefore = snapshotState(id);
   const beforeMaterial = materialSnapshot(id);
+  const beforeGesture = gestureSnapshot(id);
+  const beforeMessage = getMessage();
   mutator();
   pushUndoSnapshot(id, undoBefore, beforeMaterial);
-  if (kind === "play") emitSfx(cuesForTransition(id, before, appState.states[id], "play"));
+  const rejected = quietAttempt && beforeGesture === gestureSnapshot(id) && beforeMessage !== getMessage();
+  if (kind === "play") notePlayMotion(id, before, appState.states[id], rejected);
 }
 
 function undoActive() {
@@ -2732,12 +2802,14 @@ function resetActive() {
 }
 
 function renderApp() {
+  activeMotion = pendingMotion;
+  pendingMotion = emptyMotion();
   if (!appRoot) return;
   const game = activeGame();
   const state = activeState();
   const activeTurn = getActiveTurn();
   appRoot.innerHTML = `
-    <div class="${shellClassName(immersiveOn)}">
+    <div class="${motionClassName(immersiveOn, activeMotion)}">
       <header class="app-header">
         <div class="brand-mark" aria-hidden="true">
           ${duoCatIcon()}
@@ -2779,6 +2851,7 @@ function renderApp() {
       </nav>
       <main class="play-layout">
         <section class="board-stage">
+          ${activeMotion.result ? `<div class="result-bloom" aria-hidden="true"></div>` : ""}
           ${game.render(state)}
         </section>
         <aside class="side-panel">
@@ -2851,7 +2924,7 @@ appRoot?.addEventListener("click", (event) => {
       const style = action.split(":")[1] as CatStyle;
       if (style === "drawn" || style === "photo" || style === "family") appState.catStyle = style;
     } else if (action.includes("Mode:")) activeGame().handleAction(activeState(), action);
-    else mutateActiveWithUndo(() => activeGame().handleAction(activeState(), action));
+    else mutateActiveWithUndo(() => activeGame().handleAction(activeState(), action), "play", true);
     renderApp();
     return;
   }
@@ -2860,7 +2933,7 @@ appRoot?.addEventListener("click", (event) => {
     const { row, col } = parseCell(cell.dataset.cell);
     const state = activeState();
     if ("cursor" in state) state.cursor = { row, col };
-    mutateActiveWithUndo(() => activeGame().handleCell(state, row, col));
+    mutateActiveWithUndo(() => activeGame().handleCell(state, row, col), "play", true);
     renderApp();
   }
 });
@@ -2914,10 +2987,13 @@ function mutateKeyWithUndo(event: KeyboardEvent) {
   const before = JSON.parse(JSON.stringify(appState.states[id])) as unknown;
   const undoBefore = snapshotState(id);
   const beforeMaterial = materialSnapshot(id);
+  const beforeGesture = gestureSnapshot(id);
+  const beforeMessage = getMessage();
   const handled = activeGame().handleKey(activeState(), event);
   if (handled) {
     pushUndoSnapshot(id, undoBefore, beforeMaterial);
-    emitSfx(cuesForTransition(id, before, appState.states[id], "play"));
+    const rejected = event.key !== "Escape" && beforeGesture === gestureSnapshot(id) && beforeMessage !== getMessage();
+    notePlayMotion(id, before, appState.states[id], rejected);
   }
   return handled;
 }
@@ -2941,12 +3017,12 @@ function useGame(id: GameId) {
 function playCell(row: number, col: number) {
   const state = activeState();
   if ("cursor" in state) state.cursor = { row, col };
-  mutateActiveWithUndo(() => activeGame().handleCell(state, row, col), "play");
+  mutateActiveWithUndo(() => activeGame().handleCell(state, row, col), "play", true);
   renderApp();
 }
 
 function playScript(mutator: (state: any) => void) {
-  mutateActiveWithUndo(() => mutator(activeState()), "play");
+  mutateActiveWithUndo(() => mutator(activeState()), "play", true);
   renderApp();
 }
 
@@ -2969,7 +3045,7 @@ function playAction(action: string) {
     renderApp();
     return;
   }
-  mutateActiveWithUndo(() => activeGame().handleAction(activeState(), action), "play");
+  mutateActiveWithUndo(() => activeGame().handleAction(activeState(), action), "play", true);
   renderApp();
 }
 

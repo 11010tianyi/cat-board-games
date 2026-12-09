@@ -160,6 +160,7 @@ h1 {
 }
 
 .board-stage {
+  position: relative;
   display: grid;
   place-items: center;
   min-height: 640px;
@@ -721,15 +722,21 @@ h1 {
   gap: 6px;
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: 16px;
   font-weight: 900;
   cursor: pointer;
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 8px 22px rgba(0, 0, 0, 0.24);
+  transition: transform 0.46s cubic-bezier(0.22, 1.35, 0.36, 1), background 0.28s ease, border-color 0.28s ease;
 }
 
 .sfx-toggle,
 .immersive-launch {
-  border: 1px solid rgba(216, 180, 111, 0.7);
-  background: rgba(36, 28, 18, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, rgba(255, 244, 220, 0.16), rgba(42, 32, 22, 0.42));
   color: #f3e2c4;
 }
 
@@ -742,8 +749,8 @@ h1 {
 }
 
 .sfx-toggle.is-on {
-  border-color: #c4844a;
-  background: #c4844a;
+  border-color: rgba(255, 220, 160, 0.7);
+  background: linear-gradient(180deg, rgba(232, 176, 112, 0.92), rgba(168, 104, 52, 0.88));
   color: #1b120c;
 }
 
@@ -762,8 +769,8 @@ h1 {
 }
 
 .music-launch {
-  border: 1px solid rgba(255, 216, 77, 0.45);
-  background: rgba(28, 24, 18, 0.92);
+  border: 1px solid rgba(255, 216, 77, 0.42);
+  background: linear-gradient(180deg, rgba(255, 230, 140, 0.16), rgba(28, 24, 18, 0.46));
   color: #f7edd7;
 }
 
@@ -1253,6 +1260,14 @@ body:has(.app-shell.is-immersive) {
   max-height: 40dvh;
   padding: 8px;
   overflow: auto;
+  border-radius: 22px;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(16, 16, 16, 0.46));
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 16px 36px rgba(0, 0, 0, 0.32);
 }
 
 .app-shell.is-immersive .status-panel {
@@ -1470,4 +1485,315 @@ body:has(.app-shell.is-immersive) {
   stroke: rgba(255, 216, 77, 0.92);
   stroke-width: 3.5;
   pointer-events: none;
+}
+
+.control-button,
+.option-button,
+.game-tab,
+.immersive-exit {
+  transition: transform 0.42s cubic-bezier(0.22, 1.35, 0.36, 1), background 0.2s ease, border-color 0.2s ease;
+}
+
+.control-button:active:not(:disabled),
+.option-button:active,
+.game-tab:active,
+.sfx-toggle:active,
+.music-launch:active,
+.immersive-launch:active,
+.immersive-exit:active {
+  transform: scale(0.96);
+}
+
+.immersive-exit {
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 236, 170, 0.2), rgba(18, 16, 12, 0.55));
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+.is-landing,
+.is-ripple,
+.winning-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.is-landing {
+  animation: piece-spring 0.56s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+}
+
+.move-ripple {
+  fill: none;
+  stroke: rgba(255, 239, 157, 0.9);
+  stroke-width: 3;
+  pointer-events: none;
+}
+
+.is-ripple {
+  animation: ios-ripple 0.64s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.motion-win .winning-ring {
+  animation: win-ring 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.result-bloom {
+  position: absolute;
+  inset: 12%;
+  z-index: 2;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.motion-win .result-bloom {
+  background: radial-gradient(circle, rgba(255, 226, 140, 0.55), rgba(255, 216, 77, 0.08) 46%, transparent 70%);
+  animation: bloom-up 0.78s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.motion-lose .result-bloom {
+  background: radial-gradient(circle, rgba(96, 112, 132, 0.42), transparent 68%);
+  animation: bloom-down 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.motion-draw .result-bloom {
+  background: radial-gradient(circle, rgba(190, 214, 198, 0.38), transparent 66%);
+  animation: bloom-level 0.48s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.motion-win .status-message,
+.motion-lose .status-message,
+.motion-draw .status-message {
+  animation: text-settle 0.5s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.motion-enter .board-stage {
+  animation: stage-in 0.62s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+.motion-enter .side-panel {
+  animation: glass-rise 0.54s cubic-bezier(0.22, 1.3, 0.36, 1) both;
+}
+
+.motion-exit .app-header,
+.motion-exit .game-tabs {
+  animation: chrome-in 0.46s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.motion-switch .game-svg {
+  transform-origin: center;
+  animation: board-swap 0.44s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.motion-reject .board-stage {
+  animation: ios-nudge 0.42s cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+
+@keyframes piece-spring {
+  0% {
+    transform: translateY(-18%) scale(0.68);
+    opacity: 0;
+    filter: drop-shadow(0 16px 8px rgba(0, 0, 0, 0.35));
+  }
+
+  58% {
+    transform: translateY(2%) scale(1.08);
+    opacity: 1;
+    filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.22));
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes ios-ripple {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes win-ring {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+
+  55% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bloom-up {
+  0% {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+
+  42% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+
+@keyframes bloom-down {
+  0% {
+    transform: scale(1.06);
+    opacity: 0;
+  }
+
+  35% {
+    opacity: 0.85;
+  }
+
+  100% {
+    transform: scale(0.94);
+    opacity: 0;
+  }
+}
+
+@keyframes bloom-level {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+
+  40% {
+    opacity: 0.8;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes text-settle {
+  0% {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes stage-in {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.45;
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes glass-rise {
+  0% {
+    transform: translateY(18px) scale(0.96);
+    opacity: 0;
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes chrome-in {
+  0% {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes board-swap {
+  0% {
+    transform: scale(0.972);
+    opacity: 0.4;
+  }
+
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes ios-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20% {
+    transform: translateX(-8px);
+  }
+
+  40% {
+    transform: translateX(6px);
+  }
+
+  60% {
+    transform: translateX(-3px);
+  }
+
+  80% {
+    transform: translateX(1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-landing,
+  .is-ripple,
+  .result-bloom,
+  .motion-win .winning-ring,
+  .motion-win .status-message,
+  .motion-lose .status-message,
+  .motion-draw .status-message,
+  .motion-enter .board-stage,
+  .motion-enter .side-panel,
+  .motion-exit .app-header,
+  .motion-exit .game-tabs,
+  .motion-switch .game-svg,
+  .motion-reject .board-stage,
+  .cat-token.is-selected {
+    animation: none;
+  }
+
+  .control-button:active,
+  .option-button:active,
+  .game-tab:active,
+  .sfx-toggle:active,
+  .music-launch:active,
+  .immersive-launch:active,
+  .immersive-exit:active {
+    transform: none;
+  }
 }
