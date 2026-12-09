@@ -24,6 +24,20 @@ function asState(value: unknown): MotionState | null {
   return value as MotionState;
 }
 
+function chessLandingKeys(before: unknown, after: unknown) {
+  const earlier = (before as { game?: { board?: Array<{ type: string; side: string } | null> } }).game?.board ?? [];
+  const later = (after as { game?: { board?: Array<{ type: string; side: string } | null> } }).game?.board ?? [];
+  const keys: string[] = [];
+  const count = Math.max(earlier.length, later.length);
+  for (let index = 0; index < count; index += 1) {
+    const was = earlier[index];
+    const now = later[index];
+    if (!now) continue;
+    if (!was || was.type !== now.type || was.side !== now.side) keys.push(`${Math.floor(index / 8)},${index % 8}`);
+  }
+  return keys;
+}
+
 function newStoneKeys(before: Array<Side | null> | undefined, after: Array<Side | null> | undefined, size: number) {
   const prev = before ?? [];
   const next = after ?? [];
@@ -41,7 +55,8 @@ export function landingKeys(gameId: string, before: unknown, after: unknown) {
   if (!prev || !next) return [];
   if (gameId === "gomoku") return newStoneKeys(prev.board, next.board, 15);
   if (gameId === "go") return newStoneKeys(prev.board, next.board, 9);
-  if (gameId === "xiangqi") {
+  if (gameId === "reversi") return newStoneKeys(prev.board, next.board, 8);
+  if (gameId === "xiangqi" || gameId === "jungle") {
     const earlier = new Map((prev.pieces ?? []).map((piece) => [piece.id, `${piece.row},${piece.col}`]));
     const keys: string[] = [];
     for (const piece of next.pieces ?? []) {
@@ -50,6 +65,7 @@ export function landingKeys(gameId: string, before: unknown, after: unknown) {
     }
     return keys;
   }
+  if (gameId === "chess") return chessLandingKeys(before, after);
   if (gameId === "jump") {
     const beforePieces = (prev as { pieces?: Record<string, Side> }).pieces ?? {};
     const afterPieces = (next as { pieces?: Record<string, Side> }).pieces ?? {};

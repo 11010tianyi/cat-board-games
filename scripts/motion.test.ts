@@ -20,6 +20,22 @@ test("landing keys follow real piece arrivals and ignore quiet states", () => {
     landingKeys("jump", { pieces: { "2,2": "black", "6,2": "white" } }, { pieces: { "3,2": "black", "6,2": "white" } }),
     ["3,2"],
   );
+  assert.deepEqual(
+    landingKeys("reversi", { board: [null, null, null, null] }, { board: ["black", null, "white", null] }),
+    ["0,0", "0,2"],
+  );
+  assert.deepEqual(
+    landingKeys("jungle", { pieces: [{ id: "lion", row: 0, col: 0 }] }, { pieces: [{ id: "lion", row: 1, col: 0 }] }),
+    ["1,0"],
+  );
+  assert.deepEqual(
+    landingKeys(
+      "chess",
+      { game: { board: [null, { type: "p", side: "white" }, null] } },
+      { game: { board: [{ type: "p", side: "white" }, null, null] } },
+    ),
+    ["0,0"],
+  );
   assert.equal(motionClassName(false, { lands: [], result: null, shell: null, reject: false }), "app-shell");
   assert.equal(
     motionClassName(true, { lands: ["7,7"], result: "win", shell: "enter", reject: false }),
@@ -49,6 +65,21 @@ test("a placed cat springs once, a refused click nudges, and the shell enters an
   assert.doesNotMatch(gameTest.shellHtml(), /motion-reject|is-landing/);
   gameTest.playCell(1, 1);
   assert.match(gameTest.shellHtml(), /motion-reject/);
+
+  gameTest.useGame("chess");
+  gameTest.playAction("chessMode:local");
+  gameTest.playCell(6, 4);
+  gameTest.playCell(4, 4);
+  const chess = gameTest.shellHtml();
+  assert.match(chess, /chess-svg/);
+  assert.equal(chess.match(/is-landing/g)?.length, 1);
+
+  gameTest.useGame("reversi");
+  gameTest.playAction("reversiMode:local");
+  gameTest.playCell(2, 3);
+  const reversi = gameTest.shellHtml();
+  assert.match(reversi, /reversi-svg/);
+  assert.equal(reversi.match(/is-landing/g)?.length, 1);
 
   gameTest.useGame("gomoku");
   gameTest.patch("gomoku", (state) => {
