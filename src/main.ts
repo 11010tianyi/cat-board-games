@@ -1,6 +1,6 @@
 import "./styles.css";
 import { applyImmersiveFullscreen, immersiveAfterGameChange, immersiveEscape, type FullscreenControls } from "./immersive.ts";
-import { emptyMotion, landingKeys, motionClassName, type MotionFrame, type MotionResult, type MotionShell } from "./motion.ts";
+import { captureKeys, emptyMotion, landingKeys, motionClassName, type MotionFrame, type MotionResult, type MotionShell } from "./motion.ts";
 import { mountMusicPlayer, musicPanelExpanded, placeMusicPlayer, toggleMusicPanel } from "./music-player.ts";
 import {
   createReversiBoard,
@@ -113,6 +113,72 @@ function landMark(row: number, col: number): LandMark {
   return { className: "is-landing", style: index > 0 ? `animation-delay:${index * 70}ms` : "" };
 }
 
+function landingFx(x: number, y: number, mark: LandMark, radius: number) {
+  if (!mark.className) return "";
+  const sparks = [0, 60, 120, 180, 240, 300]
+    .map((deg, index) => {
+      const rad = (deg * Math.PI) / 180;
+      const sx = (x + Math.cos(rad) * radius * 0.92).toFixed(1);
+      const sy = (y + Math.sin(rad) * radius * 0.92).toFixed(1);
+      return `<circle class="fx-spark" cx="${sx}" cy="${sy}" r="${index % 2 === 0 ? 3.4 : 2.2}" style="animation-delay:${index * 28}ms" />`;
+    })
+    .join("");
+  return `<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="${radius}" />${sparks}`;
+}
+
+function captureFx(x: number, y: number, row: number, col: number, radius: number) {
+  if (!activeMotion.captures.includes(`${row},${col}`)) return "";
+  return `<g class="capture-ghost" transform="translate(${x} ${y})"><circle r="${radius}" /></g>`;
+}
+
+function boardAtmosphere() {
+  return `
+    <defs>
+      <radialGradient id="paperGlow" cx="30%" cy="18%" r="88%">
+        <stop offset="0%" stop-color="#f6e2b6" />
+        <stop offset="54%" stop-color="#d7b06a" />
+        <stop offset="100%" stop-color="#a67a3c" />
+      </radialGradient>
+      <radialGradient id="bambooGlow" cx="50%" cy="22%" r="84%">
+        <stop offset="0%" stop-color="#edd3a0" />
+        <stop offset="100%" stop-color="#a67c3d" />
+      </radialGradient>
+      <radialGradient id="silkGlow" cx="50%" cy="12%" r="92%">
+        <stop offset="0%" stop-color="#e8a57a" />
+        <stop offset="100%" stop-color="#8d4b30" />
+      </radialGradient>
+      <radialGradient id="nightGlow" cx="50%" cy="36%" r="78%">
+        <stop offset="0%" stop-color="#31485c" />
+        <stop offset="100%" stop-color="#10161c" />
+      </radialGradient>
+      <radialGradient id="cityGlow" cx="48%" cy="24%" r="82%">
+        <stop offset="0%" stop-color="#3a4254" />
+        <stop offset="100%" stop-color="#12161e" />
+      </radialGradient>
+      <radialGradient id="feltGlow" cx="50%" cy="40%" r="80%">
+        <stop offset="0%" stop-color="#3d7a58" />
+        <stop offset="100%" stop-color="#143226" />
+      </radialGradient>
+      <radialGradient id="jungleGlow" cx="36%" cy="22%" r="86%">
+        <stop offset="0%" stop-color="#4a7340" />
+        <stop offset="100%" stop-color="#152414" />
+      </radialGradient>
+      <radialGradient id="chessGlow" cx="50%" cy="0%" r="100%">
+        <stop offset="0%" stop-color="#3a3126" />
+        <stop offset="100%" stop-color="#100e0c" />
+      </radialGradient>
+      <filter id="boardGrain" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4" result="noise" />
+        <feColorMatrix in="noise" type="saturate" values="0" result="gray" />
+        <feComponentTransfer in="gray" result="soft">
+          <feFuncA type="linear" slope="0.16" />
+        </feComponentTransfer>
+        <feBlend in="SourceGraphic" in2="soft" mode="overlay" />
+      </filter>
+    </defs>
+  `;
+}
+
 function styleAttr(style: string) {
   return style ? ` style="${style}"` : "";
 }
@@ -149,6 +215,7 @@ function svgBoard(className: string, label: string, width: number, height: numbe
       aria-label="${escapeHtml(label)}"
       viewBox="0 0 ${width} ${height}"
     >
+      ${boardAtmosphere()}
       ${body}
     </svg>
   `;
@@ -313,9 +380,9 @@ function duoCatIcon() {
   `;
 }
 
-function turnChip(player: Player) {
+function turnChip(player: Player, live = false) {
   return `
-    <div class="turn-chip turn-${player}" title="${playerMeta[player].title}">
+    <div class="turn-chip turn-${player}${live ? " is-live" : ""}" title="${playerMeta[player].title}">
       ${catIcon(player)}
       <span>${playerMeta[player].name}</span>
     </div>
@@ -611,7 +678,8 @@ function renderGomoku(state: GomokuState) {
       const isLast = state.lastMove?.row === row && state.lastMove.col === col;
       const isWin = state.winningLine.some((point) => point.row === row && point.col === col);
       if (isLast) pieces.push(`<circle class="last-move-ring" cx="${x}" cy="${y}" r="18" />`);
-      if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="18" />`);
+      pieces.push(landingFx(x, y, mark, 18));
+      pieces.push(captureFx(x, y, row, col, 16));
       if (isWin) pieces.push(`<circle class="winning-ring" cx="${x}" cy="${y}" r="20" />`);
       if (piece) pieces.push(catPiece(piece, x, y, 12.5, "", false, mark));
     }
@@ -906,7 +974,8 @@ function renderGo(state: GoState) {
       cells.push(`<circle class="svg-hotspot" data-cell="${row},${col}" cx="${x}" cy="${y}" r="${step * 0.46}" />`);
       const piece = state.board[boardIndex(row, col, goSize)];
       const mark = landMark(row, col);
-      if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="22" />`);
+      pieces.push(landingFx(x, y, mark, 22));
+      pieces.push(captureFx(x, y, row, col, 18));
       if (piece) pieces.push(catPiece(piece, x, y, 17, "", false, mark));
     }
   }
@@ -1301,6 +1370,7 @@ function renderXiangqi(state: XiangqiState) {
       const x = pad + col * step;
       const y = pad + row * step;
       cells.push(`<circle class="svg-hotspot" data-cell="${row},${col}" cx="${x}" cy="${y}" r="${step * 0.44}" />`);
+      cells.push(captureFx(x, y, row, col, 22));
     }
   }
   const pieces = state.pieces
@@ -1308,8 +1378,7 @@ function renderXiangqi(state: XiangqiState) {
       const x = pad + piece.col * step;
       const y = pad + piece.row * step;
       const mark = landMark(piece.row, piece.col);
-      const ripple = mark.className ? `<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="26" />` : "";
-      return ripple + catPiece(piece.side, x, y, 20, xiangqiLabels[piece.side][piece.kind], state.selected === piece.id, mark);
+      return landingFx(x, y, mark, 26) + catPiece(piece.side, x, y, 20, xiangqiLabels[piece.side][piece.kind], state.selected === piece.id, mark);
     })
     .join("");
   return svgBoard("xiangqi-svg", "象棋", width, height, `
@@ -1598,7 +1667,8 @@ function renderJump(state: JumpState) {
       cells.push(`<circle class="jump-cell${zone}" data-cell="${row},${col}" cx="${x}" cy="${y}" r="18" />`);
       const owner = state.pieces[cellKey(row, col)];
       const mark = landMark(row, col);
-      if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="22" />`);
+      pieces.push(landingFx(x, y, mark, 22));
+      pieces.push(captureFx(x, y, row, col, 16));
       if (owner) pieces.push(catPiece(owner, x, y, 16, "", state.selected === cellKey(row, col), mark));
     }
   }
@@ -2139,9 +2209,10 @@ function renderReversi(state: ReversiState) {
         if (marks.includes(index)) {
           pieces.push(`<circle class="flip-ring" cx="${x + step / 2}" cy="${y + step / 2}" r="27" />`);
         }
-        if (mark.className) pieces.push(`<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x + step / 2}" cy="${y + step / 2}" r="26" />`);
+        pieces.push(landingFx(x + step / 2, y + step / 2, mark, 26));
         pieces.push(catPiece(piece, x + step / 2, y + step / 2, 21, "", false, mark));
       }
+      pieces.push(captureFx(x + step / 2, y + step / 2, row, col, 20));
     }
   }
   const score = reversiScore(state.board);
@@ -2318,14 +2389,14 @@ function renderJungle(state: JungleState) {
       if (isDen) {
         cells.push(`<text class="jungle-den-label" x="${x}" y="${y + 7}">穴</text>`);
       }
+      cells.push(captureFx(x, y, row, col, 20));
     }
   }
   for (const piece of state.pieces) {
     const x = pad + piece.col * step;
     const y = pad + piece.row * step;
     const mark = landMark(piece.row, piece.col);
-    const ripple = mark.className ? `<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x}" cy="${y}" r="26" />` : "";
-    pieces.push(ripple + catCoin(piece.side, x, y, 22, JUNGLE_LABEL[piece.animal], state.selected === piece.id, mark));
+    pieces.push(landingFx(x, y, mark, 26) + catCoin(piece.side, x, y, 22, JUNGLE_LABEL[piece.animal], state.selected === piece.id, mark));
   }
   return svgBoard("jungle-svg", "斗兽棋", width, height, `
     <rect class="board-bg jungle-bg" x="8" y="8" width="${width - 16}" height="${height - 16}" rx="18" />
@@ -2506,11 +2577,11 @@ function renderChess(state: ChessUiState) {
         );
       }
       shades.push(`<rect class="svg-hotspot" data-cell="${row},${col}" x="${x}" y="${y}" width="${step}" height="${step}" />`);
+      pieces.push(captureFx(x + step / 2, y + step / 2, row, col, 22));
       const piece = board[index];
       if (piece) {
         const mark = landMark(row, col);
-        const ripple = mark.className ? `<circle class="move-ripple is-ripple"${styleAttr(mark.style)} cx="${x + step / 2}" cy="${y + step / 2}" r="28" />` : "";
-        pieces.push(ripple + catCoin(piece.side, x + step / 2, y + step / 2, 23, CHESS_GLYPH[piece.type], state.selected === index, mark));
+        pieces.push(landingFx(x + step / 2, y + step / 2, mark, 28) + catCoin(piece.side, x + step / 2, y + step / 2, 23, CHESS_GLYPH[piece.type], state.selected === index, mark));
       }
     }
   }
@@ -2687,6 +2758,7 @@ function notePlayMotion(id: GameId, before: unknown, after: unknown, quietAttemp
   const result = resultOf(cues);
   pendingMotion = {
     lands,
+    captures: captureKeys(id, before, after),
     result,
     shell: null,
     reject: quietAttempt && lands.length === 0 && result === null,
@@ -2694,7 +2766,7 @@ function notePlayMotion(id: GameId, before: unknown, after: unknown, quietAttemp
 }
 
 function noteShellMotion(shell: MotionShell) {
-  pendingMotion = { lands: [], result: null, shell, reject: false };
+  pendingMotion = { lands: [], captures: [], result: null, shell, reject: false };
 }
 
 function setSfxEnabled(on: boolean) {
@@ -2810,6 +2882,7 @@ function renderApp() {
   const activeTurn = getActiveTurn();
   appRoot.innerHTML = `
     <div class="${motionClassName(immersiveOn, activeMotion)}">
+      <div class="lantern-sky" aria-hidden="true"><span></span><span></span><span></span></div>
       <header class="app-header">
         <div class="brand-mark" aria-hidden="true">
           ${duoCatIcon()}
@@ -2851,14 +2924,14 @@ function renderApp() {
       </nav>
       <main class="play-layout">
         <section class="board-stage">
-          ${activeMotion.result ? `<div class="result-bloom" aria-hidden="true"></div>` : ""}
+          ${activeMotion.result ? `<div class="result-bloom" aria-hidden="true"></div><div class="result-sparks" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((index) => `<i style="--i:${index}"></i>`).join("")}</div>` : ""}
           ${game.render(state)}
         </section>
         <aside class="side-panel">
           ${immersiveOn ? `<button type="button" class="immersive-exit" data-immersive-exit aria-label="退出沉浸模式">退出 · Esc</button>` : ""}
           <div class="music-slot" data-music-slot></div>
           <div class="matchup">
-            ${turnChip(activeTurn)}
+            ${turnChip(activeTurn, true)}
             <div class="versus">VS</div>
             ${turnChip(other(activeTurn))}
           </div>

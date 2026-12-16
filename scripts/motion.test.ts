@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { gameTest } from "../src/main.ts";
-import { landingKeys, motionClassName } from "../src/motion.ts";
+import { captureKeys, landingKeys, motionClassName } from "../src/motion.ts";
 
 test("landing keys follow real piece arrivals and ignore quiet states", () => {
   const empty = { board: [null, null, null] };
@@ -37,9 +37,23 @@ test("landing keys follow real piece arrivals and ignore quiet states", () => {
     ["0,0"],
   );
   assert.equal(motionClassName(false, { lands: [], result: null, shell: null, reject: false }), "app-shell");
+  assert.deepEqual(
+    captureKeys("go", { board: ["black", "white", null] }, { board: ["black", null, null] }),
+    ["0,1"],
+  );
+  assert.deepEqual(
+    captureKeys(
+      "xiangqi",
+      { pieces: [{ id: "rook", row: 0, col: 0 }, { id: "pawn", row: 6, col: 0 }] },
+      { pieces: [{ id: "rook", row: 0, col: 4 }] },
+    ),
+    ["6,0"],
+  );
+  assert.deepEqual(captureKeys("jump", { pieces: { "2,2": "black" } }, { pieces: { "3,2": "black" } }), ["2,2"]);
+  assert.deepEqual(captureKeys("gomoku", { board: [null] }, { board: ["black"] }), []);
   assert.equal(
     motionClassName(true, { lands: ["7,7"], result: "win", shell: "enter", reject: false }),
-    "app-shell is-immersive motion-enter motion-win",
+    "app-shell is-immersive motion-enter motion-win motion-land",
   );
 });
 
@@ -50,6 +64,11 @@ test("a placed cat springs once, a refused click nudges, and the shell enters an
   const landed = gameTest.shellHtml();
   assert.equal(landed.match(/is-landing/g)?.length, 1);
   assert.match(landed, /is-ripple/);
+  assert.match(landed, /fx-spark/);
+  assert.match(landed, /paperGlow/);
+  assert.match(landed, /lantern-sky/);
+  assert.match(landed, /motion-land/);
+  assert.match(landed, /is-live/);
   assert.doesNotMatch(landed, /motion-reject/);
 
   gameTest.selectGame("gomoku");
@@ -73,6 +92,8 @@ test("a placed cat springs once, a refused click nudges, and the shell enters an
   const chess = gameTest.shellHtml();
   assert.match(chess, /chess-svg/);
   assert.equal(chess.match(/is-landing/g)?.length, 1);
+  assert.match(chess, /capture-ghost/);
+  assert.match(chess, /chessGlow/);
 
   gameTest.useGame("reversi");
   gameTest.playAction("reversiMode:local");
@@ -80,6 +101,8 @@ test("a placed cat springs once, a refused click nudges, and the shell enters an
   const reversi = gameTest.shellHtml();
   assert.match(reversi, /reversi-svg/);
   assert.equal(reversi.match(/is-landing/g)?.length, 1);
+  assert.match(reversi, /capture-ghost/);
+  assert.match(reversi, /feltGlow/);
 
   gameTest.useGame("gomoku");
   gameTest.patch("gomoku", (state) => {
