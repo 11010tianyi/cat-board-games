@@ -527,6 +527,7 @@ h1 {
   }
 }
 
+/* 灯火铺在棋盘后面，不接点击。 */
 .lantern-sky {
   position: fixed;
   inset: 0;
